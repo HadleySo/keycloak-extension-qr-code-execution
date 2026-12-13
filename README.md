@@ -44,12 +44,14 @@ The **Username Password Form with Optional QR Code Login** execution:
 
 ## Compatibility
 
-|               | **v0.2.x**              | **v0.3.x**         | **v0.4.x**         |
-|---------------|-------------------------|--------------------|--------------------|
-| **KC 26.3.x** | :ballot_box_with_check: |                    |                    |
-| **KC 26.4.x** | :white_check_mark:      |                    |                    |
-| **KC 26.5.x** |                         | :white_check_mark: |                    |
-| **KC 26.6.x** |                         | :white_check_mark: | :white_check_mark: | 
+|               | **v0.2.x**              | **v0.3.x**         | **v0.4.x**              | **v0.5.x**         |
+|---------------|-------------------------|--------------------|-------------------------|--------------------|
+| **KC 26.3.x** | :ballot_box_with_check: |                    |                         |                    |
+| **KC 26.4.x** | :white_check_mark:      |                    |                         |                    |
+| **KC 26.5.x** |                         | :white_check_mark: |                         |                    |
+| **KC 26.6.x** |                         | :white_check_mark: | :white_check_mark:      |                    |
+| **KC 26.7.x** |                         |                    | :ballot_box_with_check: |                    |
+| **KC 26.8.x** |                         |                    |                         | :white_check_mark: |
 
 :white_check_mark: - Compatible  
 :ballot_box_with_check: - Not validated  

@@ -1,5 +1,6 @@
 <#macro qrLogin>
 
+    <#if QRauthToken??>
     <div id="com-hadleyso-qr-auth">
 
         <h3 class="pf-m-l" style="padding-top: 15px">${msg("doQrCodeLogin")}<h3>
@@ -43,4 +44,5 @@
         }
     </script>
     
+    </#if>
 </#macro>
