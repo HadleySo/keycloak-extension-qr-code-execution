@@ -1,8 +1,10 @@
 package com.hadleyso.keycloak.qrauth.forms;
 
+import org.keycloak.WebAuthnConstants;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.authentication.authenticators.browser.UsernamePasswordForm;
+import org.keycloak.authentication.authenticators.browser.WebAuthnConditionalUIAuthenticator;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.forms.login.freemarker.model.LoginBean;
 import org.keycloak.models.AuthenticatorConfigModel;
@@ -79,6 +81,74 @@ public class QrUsernamePasswordForm extends UsernamePasswordForm {
 
         // NOT LOGGED IN BY QR
 
+        if (context.getUser() != null) {
+            if (alreadyAuthenticatedUsingPasswordlessCredential(context)) {
+                // if already authenticated using passwordless webauthn just success
+                context.success();
+                return;
+            }
+        }
+
+        // https://github.com/keycloak/keycloak/blob/39c4c1ed942a4bdcc0a3c4d68a9b853a082ea9a2/services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java#L127-L133
+
+        MultivaluedMap<String, String> formData = new MultivaluedHashMap<>();
+
+
+        // setup webauthn data when passkeys enabled
+        if (isConditionalPasskeysEnabled(context.getUser())) {
+            webauthnAuth.fillContextForm(context);
+        }
+
+
+        // Response challengeResponse = challenge(context, formData);
+        Response challengeResponse = setFormData(context, formData);
+        if (challengeResponse == null) {
+            return;
+        }
+        context.challenge(challengeResponse);
+    }
+
+    @Override
+    public void action(AuthenticationFlowContext context) {
+        log.info("QrUsernamePasswordForm.action");
+
+        // Handle passkey authentication
+        WebAuthnConditionalUIAuthenticator webauthn =
+            new WebAuthnConditionalUIAuthenticator(
+                context.getSession(),
+                ctx -> ctx.form()
+                    .setAttribute("login", new LoginBean(null))
+                    .createForm("qr-login.ftl")
+            );
+
+        var formData = context.getHttpRequest().getDecodedFormParameters();
+        if (webauthn.isPasskeysEnabled()) {
+            log.info("QrUsernamePasswordForm.action isPasskeysEnabled");
+            
+            if (formData.containsKey(WebAuthnConstants.ERROR) && formData.getFirst(WebAuthnConstants.ERROR).length() > 0) {
+                Response challengeResponse = setFormData(context, formData);
+                context.failureChallenge(AuthenticationFlowError.INVALID_CREDENTIALS, challengeResponse);                
+                return;
+            }
+
+            if (formData.containsKey(WebAuthnConstants.AUTHENTICATOR_DATA)) {
+                webauthn.action(context);
+                return;
+            }
+
+        }
+
+        super.action(context);
+    }
+
+    protected Response setFormData(AuthenticationFlowContext context, MultivaluedMap<String, String> formData) {
+        log.info("QrUsernamePasswordForm.setFormData");
+
+        final AuthenticationSessionModel authSession = context.getAuthenticationSession();
+        AuthenticatorConfigModel config = context.getAuthenticatorConfig();
+        final KeycloakSession session = context.getSession();
+
+
         // Check if already made
         String link = authSession.getAuthNote(QrUtils.NOTE_QR_LINK);
         String shortCode = authSession.getAuthNote(QrUtils.NOTE_SHORT_CODE);
@@ -94,7 +164,7 @@ public class QrUsernamePasswordForm extends UsernamePasswordForm {
             String token = QrUtils.createPublicToken(context, QrUtils.transferAcrEnabled(config));
             if (token == null) {
                 context.failure(AuthenticationFlowError.INTERNAL_ERROR);
-                return;
+                return null;
             }
             link = QrUtils.linkFromActionToken(context.getSession(), context.getRealm(), token, true);
             authSession.setAuthNote(QrUtils.NOTE_QR_LINK, link);
@@ -117,6 +187,11 @@ public class QrUsernamePasswordForm extends UsernamePasswordForm {
         String execId = context.getExecution().getId();
         String tabId = authSession.getTabId();
 
+
+        if (logger.isTraceEnabled()) {
+            logger.tracef("Serving session '%s' with tabId '%s' with token in link: '%s;", execId, tabId, link);
+        }
+
         // Get alignment
         String alignment = "Center";
         if (config != null) {
@@ -134,10 +209,6 @@ public class QrUsernamePasswordForm extends UsernamePasswordForm {
 
         String shortCodeLink = uriBuilder.build().toString();
 
-        // https://github.com/keycloak/keycloak/blob/39c4c1ed942a4bdcc0a3c4d68a9b853a082ea9a2/services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java#L127-L133
-
-        MultivaluedMap<String, String> formData = new MultivaluedHashMap<>();
-
         formData.add("QRauthExecId", execId);
         formData.add("QRauthToken", link);
         formData.add("tabId", tabId);
@@ -150,14 +221,8 @@ public class QrUsernamePasswordForm extends UsernamePasswordForm {
 
         String rememberMeUsername = AuthenticationManager.getRememberMeUsername(context.getSession());
 
+        LoginFormsProvider form = context.form();
         if (context.getUser() != null) {
-            if (alreadyAuthenticatedUsingPasswordlessCredential(context)) {
-                // if already authenticated using passwordless webauthn just success
-                context.success();
-                return;
-            }
-
-            LoginFormsProvider form = context.form();
             form.setAttribute(LoginFormsProvider.USERNAME_HIDDEN, true);
             form.setAttribute(LoginFormsProvider.REGISTRATION_DISABLED, true);
             context.getAuthenticationSession().setAuthNote(USER_SET_BEFORE_USERNAME_PASSWORD_AUTH, "true");
@@ -172,43 +237,35 @@ public class QrUsernamePasswordForm extends UsernamePasswordForm {
                 }
             }
         }
-        // setup webauthn data when passkeys enabled
-        if (isConditionalPasskeysEnabled(context.getUser())) {
-            webauthnAuth.fillContextForm(context);
-        }
 
-   
-        if (logger.isTraceEnabled()) {
-            logger.tracef("Serving session '%s' with tabId '%s' with token in link: '%s;", execId, tabId, link);
-        }
-        // Response challengeResponse = challenge(context, formData);
-        Response challengeResponse = setFormData(context, formData);
-        context.challenge(challengeResponse);
-    }
+        WebAuthnConditionalUIAuthenticator webauthn =
+            new WebAuthnConditionalUIAuthenticator(
+                context.getSession(),
+                ctx -> ctx.form()
+                    .setAttribute("login", new LoginBean(null))
+                    .createForm("qr-login.ftl")
+            );
 
-    @Override
-    public void action(AuthenticationFlowContext context) {
-        log.info("QrUsernamePasswordForm.action");
-        super.action(context);
-    }
-
-    protected Response setFormData(AuthenticationFlowContext context, MultivaluedMap<String, String> formData) {
-        log.info("QrUsernamePasswordForm.setFormData");
-
-        LoginFormsProvider forms = context.form();
 
         if (!formData.isEmpty()) {
-            forms.setAttribute("login", new LoginBean(formData));
+            form.setAttribute("login", new LoginBean(formData));
+
             for (String key : formData.keySet()) {
-                forms.setAttribute(key, formData.getFirst(key));
+                form.setAttribute(key, formData.getFirst(key));
             }
-            forms.setFormData(formData);
+
+            form.setFormData(formData);
 
         } else {
             log.info("QrUsernamePasswordForm.setFormData formData.isEmpty");
-            forms.setAttribute("login", new LoginBean(new MultivaluedHashMap<>()));
+
+            form.setAttribute("login", new LoginBean(new MultivaluedHashMap<>()));
         }
 
-        return forms.createForm("qr-login.ftl");
+        if (webauthn.isPasskeysEnabled()) {
+            webauthn.fillContextForm(context);
+        }
+
+        return form.createForm("qr-login.ftl");
     }
 }

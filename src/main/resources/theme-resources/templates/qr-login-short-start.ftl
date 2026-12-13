@@ -7,10 +7,10 @@
     <#elseif section = "form">
 
         <form id="com-hadleyso-qrcode-short" class="${properties.kcFormClass!}" method="post">
+            <p>
+                ${msg("doShortCodeInfo")}
+            </p>
             <div class="${properties.kcFormGroupClass!}">
-                <p>
-                    ${msg("doShortCodeInfo")}
-                </p>
                 <label for="otp" class="${properties.kcLabelClass!}">
                     ${msg("doShortCode")}
                 </label>
