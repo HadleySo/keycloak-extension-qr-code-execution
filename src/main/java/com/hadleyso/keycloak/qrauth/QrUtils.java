@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.keycloak.Config;
@@ -25,6 +26,7 @@ import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oidc.utils.AcrUtils;
 import org.keycloak.provider.ProviderConfigProperty;
@@ -333,7 +335,7 @@ public class QrUtils {
             UserModel user = session.users().getUserById(realm, bruteUserId);
 
             BruteForceProtector protector = session.getProvider(BruteForceProtector.class);
-            protector.failedLogin(realm, user, clientConnection, uriInfo);
+            protector.failedLogin(realm, user, clientConnection, uriInfo, Set.of(PasswordCredentialModel.TYPE));
         }
 
     }
