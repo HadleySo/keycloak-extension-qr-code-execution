@@ -2,6 +2,7 @@ package com.hadleyso.keycloak.qrauth.resources;
 
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -13,9 +14,12 @@ import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.jose.jws.JWSInputException;
 import org.keycloak.models.ClientModel;
+import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.protocol.oidc.utils.AcrUtils;
 import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.representations.IDToken;
 import org.keycloak.services.ErrorPageException;
@@ -123,8 +127,8 @@ public class QrAuthenticatorResourceProvider implements RealmResourceProvider {
             qrAuthClient.setRedirectUris(uris);
         }
 
-        // Get origin requested ACR
-        String originAcrRaw = originSession.getAuthNote(QrUtils.ORIGIN_ACR);
+        // Get origin requested LOA
+        String requestedLoaRaw = originSession.getClientNote(Constants.REQUESTED_LEVEL_OF_AUTHENTICATION);
 
         // Serve login
         UriBuilder uriBuilder = UriBuilder.fromUri(session.getContext().getUri().getBaseUri())
@@ -133,18 +137,32 @@ public class QrAuthenticatorResourceProvider implements RealmResourceProvider {
                 .path("protocol/openid-connect/auth")
                 .queryParam("client_id", QrUtils.CLIENT_ID)
                 .queryParam("redirect_uri", redirectURI)
-                .queryParam("acr_values", originAcrRaw)
                 .queryParam("scope", "openid")
                 .queryParam("response_type", "code");
+
+        if (requestedLoaRaw != null && !requestedLoaRaw.isBlank()) {
+            int requestedLoa = Integer.parseInt(requestedLoaRaw);
+            Map<String, Integer> acrLoaMap = AcrUtils.getAcrLoaMap(originSession.getClient());
+            List<String> acrValues = AcrUtils.getDefaultAcrValues(originSession.getClient());
+
+            String requestedAcr = AcrUtils.mapLoaToAcr(
+                    requestedLoa,
+                    acrLoaMap,
+                    acrValues
+            );
+            uriBuilder.queryParam(OIDCLoginProtocol.ACR_PARAM, requestedAcr);
+
+
+            if (logger.isTraceEnabled()) {
+                logger.tracef("Serve challenge with ACR: '%s'", requestedAcr);
+            }
+        }
 
         // If username password page
         if (qr_code_originated != null) {
             uriBuilder.queryParam(QrUtils.REQUEST_SOURCE_QUERY, "");
         }
 
-        if (logger.isTraceEnabled()) {
-            logger.tracef("Serve challenge with ACR: '%s'", originAcrRaw);
-        }
 
         return Response.seeOther(uriBuilder.build()).build();
 
@@ -237,7 +255,6 @@ public class QrAuthenticatorResourceProvider implements RealmResourceProvider {
                 .path(realm.getName())
                 .path(QrAuthenticatorResourceProviderFactory.getStaticId())
                 .path(QrAuthenticatorResourceProvider.class, "approveRemote")
-                .queryParam("prompt", "login")
                 .queryParam("code", code)
                 .queryParam(QrUtils.TOKEN, token);
         String approveURL = builder.build().toString();
