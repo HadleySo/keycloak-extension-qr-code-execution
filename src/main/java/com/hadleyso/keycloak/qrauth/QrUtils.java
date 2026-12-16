@@ -76,7 +76,6 @@ public class QrUtils {
     public static final String REJECT = "REJECT";
     public static final String TIMEOUT = "TIMEOUT";
 
-    public static final String ORIGIN_ACR = "QR-ORIGIN-ACR";
     public static final String ORIGIN_UA_AGENT = "QR-UA_AGENT";
     public static final String ORIGIN_UA_OS = "QR-UA_OS";
     public static final String ORIGIN_UA_DEVICE = "QR-UA_DEVICE";
@@ -182,16 +181,11 @@ public class QrUtils {
         Locale resolvedLocale = context.getSession().getContext().resolveLocale(context.getUser());
         String local_localized = resolvedLocale.getDisplayName();
 
-        // Get ACR
-        AcrStore acrStore = new AcrStore(context.getSession(), authSession);
-        int reqAcr = acrStore.getRequestedLevelOfAuthentication(context.getTopLevelFlow());
-        String noteACR = setACR ? String.valueOf(reqAcr) : "";
 
         authSession.setAuthNote(ORIGIN_UA_AGENT, ua_agent);
         authSession.setAuthNote(ORIGIN_UA_OS, ua_os);
         authSession.setAuthNote(ORIGIN_UA_DEVICE, ua_device);
         authSession.setAuthNote(ORIGIN_LOCALE, local_localized);
-        authSession.setAuthNote(ORIGIN_ACR, noteACR);
 
         // Create URL query parameters
         String sid = authSession.getParentSession().getId();
